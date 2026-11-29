@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topple Lab — Physics Sandbox</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2118; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #toolbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 10px; box-sizing: border-box;
+    background: rgba(255, 248, 231, 0.96);
+    border-bottom: 2px solid #d9c9a3;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    user-select: none;
+  }
+  #toolbar .brand { font-weight: 800; color: #d94f3d; font-size: 15px; margin-right: 2px; white-space: nowrap; }
+  #toolbar button {
+    font-family: inherit; font-size: 13px; font-weight: 600; color: #3a2c1c;
+    background: #fff; border: 2px solid #d9c9a3; border-radius: 8px;
+    padding: 4px 7px; cursor: pointer; white-space: nowrap;
+  }
+  #toolbar button:hover { background: #fdf3d8; }
+  #toolbar button.selected { background: #d94f3d; border-color: #d94f3d; color: #fff; }
+  #toolbar button.running { background: #3e8e4f; border-color: #3e8e4f; color: #fff; }
+  #toolbar .sep { width: 2px; height: 24px; background: #d9c9a3; margin: 0 2px; }
+  #status-line { margin-left: auto; font-size: 14px; font-weight: 600; color: #3a2c1c; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <span class="brand">TOPPLE LAB</span>
+  <button id="tool-beam" title="Beam (1)">▬ Beam</button>
+  <button id="tool-plank" title="Plank (2)">▬ Plank</button>
+  <button id="tool-ball" title="Ball (3)">● Ball</button>
+  <button id="tool-box" title="Box (4)">▣ Box</button>
+  <button id="tool-wheel" title="Wheel (5)">◉ Wheel</button>
+  <button id="tool-rope" title="Rope (6)">〰 Rope</button>
+  <button id="tool-eraser" title="Eraser (7)">⌫ Erase</button>
+  <span class="sep"></span>
+  <button id="action-run" title="Run the simulation (R)">▶ Run</button>
+  <button id="action-undo" title="Undo (U)">↩ Undo</button>
+  <button id="action-clear" title="Clear your parts (C)">✕ Clear</button>
+  <button id="action-demo" title="Load a demo build (D)">★ Demo</button>
+  <button id="action-sound" title="Sound (M)">🔊</button>
+  <span id="status-line">Tower 0/9 down · Cup 0 · Score 0</span>
+</div>
+<canvas id="game" width="1280" height="720" aria-label="Topple Lab: build with beams, balls, boxes and wheels, then run the physics and knock the tower down"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
