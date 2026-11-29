@@ -6,7 +6,7 @@ import { BEST_KEY, FIELD, STEP, TOWER_TOTAL } from './config.js';
 import { createInput, refreshToolbar } from './input.js';
 import { drawWorld } from './render.js';
 import { stageShot } from './shots.js';
-import { playBreak, playCup, playWin } from './audio.js';
+import { playBreak, playCup, playLaunch, playStar, playWin } from './audio.js';
 import { SCREEN_BUILD, SCREEN_RESULT, SCREEN_RUN, SCREEN_TITLE, createWorld, loadDemo, stepWorld } from './world.js';
 
 const canvas = document.getElementById('game');
@@ -69,6 +69,14 @@ function frame(timestamp) {
       if (world.engine.broken.length > before && world.sound) playBreak();
       if (world.ballsInCup > lastCupCount && world.sound) playCup();
       lastCupCount = world.ballsInCup;
+      // Rocket launches and star hits arrive as events from the world.
+      if (world.events.length > 0) {
+        for (const event of world.events) {
+          if (event === 'launch' && world.sound) playLaunch();
+          if (event === 'star' && world.sound) playStar();
+        }
+        world.events.length = 0;
+      }
       if (world.screen === SCREEN_RESULT) {
         saveBest();
         if (world.sound) playWin(world.blocksDown >= 6 || world.ballsInCup > 0);
@@ -82,14 +90,14 @@ function frame(timestamp) {
   void lastBreakCount;
 
   // The status line in the toolbar follows the live score.
-  const statusText = `Tower ${world.blocksDown}/${TOWER_TOTAL} down · Cup ${world.ballsInCup} · Score ${world.score}`;
+  const statusText = `Tower ${world.blocksDown}/${TOWER_TOTAL} down · Cup ${world.ballsInCup} · Star ${world.starHit ? '★' : '☆'} · Score ${world.score}`;
   if (statusText !== lastStatusText) {
     lastStatusText = statusText;
     const line = document.getElementById('status-line');
     if (line !== null) line.textContent = statusText;
   }
   if (status !== null) {
-    status.textContent = `Topple Lab: ${world.blocksDown} of ${TOWER_TOTAL} tower blocks down, ${world.ballsInCup} balls in the cup, score ${world.score}.`;
+    status.textContent = `Topple Lab: ${world.blocksDown} of ${TOWER_TOTAL} tower blocks down, ${world.ballsInCup} balls in the cup, ${world.starHit ? 'star touched, ' : 'star not touched, '}score ${world.score}.`;
   }
 
   drawWorld(ctx, world, input.ghost(), time);

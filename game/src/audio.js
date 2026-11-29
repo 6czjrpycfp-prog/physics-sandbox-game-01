@@ -77,6 +77,20 @@ export function playCup() {
   tone(880, 0.18, 'sine', 0.18, 0.1);
 }
 
+/** A rocket launched: a rising whoosh. */
+export function playLaunch() {
+  noise(0.35, 0.2, 0, 900);
+  tone(180, 0.3, 'sawtooth', 0.06, 0);
+  tone(360, 0.3, 'sawtooth', 0.05, 0.08);
+}
+
+/** The star touched: a bright three-note sparkle. */
+export function playStar() {
+  tone(1046, 0.12, 'sine', 0.18, 0);
+  tone(1318, 0.12, 'sine', 0.18, 0.08);
+  tone(1568, 0.22, 'sine', 0.2, 0.16);
+}
+
 /** The result: a little fanfare for a good wreck. */
 export function playWin(good) {
   if (good) {

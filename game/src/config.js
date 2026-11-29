@@ -4,7 +4,7 @@
 // floats over the top of the canvas (about 56 px); the build area starts
 // below it.
 
-export const FIELD = { width: 1280, height: 720, groundY: 640, toolbarH: 56 };
+export const FIELD = { width: 1280, height: 720, groundY: 640, toolbarH: 100 };
 
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
 export const STEP = 1 / 60;
@@ -48,6 +48,37 @@ export const POINTS_BLOCK = 10;
 /** Points for each ball resting in the cup. */
 export const POINTS_CUP = 25;
 
+/** Points for touching the star target high in the sky. */
+export const POINTS_STAR = 50;
+
+/** The rocket: how fast it climbs while its fuel burns, in px per second. */
+export const ROCKET_RISE_SPEED = 450;
+
+/** Seconds of fuel a rocket carries. */
+export const ROCKET_FUEL = 1.8;
+
+/** Seconds after Run before a rocket's fuse lights it on its own. */
+export const ROCKET_FUSE = 0.8;
+
+/** A rocket also lights early when a part moving this fast (px per second)
+ * comes this close (px) — so a rolling ball can trigger a launch. */
+export const ROCKET_IMPACT_SPEED = 250;
+export const ROCKET_IMPACT_DIST = 42;
+
+/** The balloon: upward acceleration, in px per second squared (negative is
+ * up; gravity is +1500, so the balloon rises on a net -700). */
+export const BALLOON_LIFT = -2200;
+
+/** The height a balloon rises to and hovers at, in px from the top. */
+export const BALLOON_CEILING_Y = 130;
+
+/** The bumper: how much speed it returns on a hit (1 = a dead bounce,
+ * above 1 = a pinball kick). */
+export const BUMPER_BOUNCE = 1.3;
+
+/** The fastest a bumper is allowed to send a part, in px per second. */
+export const BUMPER_MAX_SPEED = 600;
+
 /** The tower: rows of boxes on the platform, bottom row first. */
 export const TOWER_ROWS = [5, 4];
 
@@ -62,6 +93,9 @@ export const PARTS = {
   box: { label: 'Box', size: 46, breakAt: 1.5, mass: 1.4 },
   wheel: { label: 'Wheel', radius: 20, mass: 1.2 },
   rope: { label: 'Rope', link: 18, mass: 0.4 },
+  rocket: { label: 'Rocket', len: 44, mass: 0.8 },
+  balloon: { label: 'Balloon', radius: 22, mass: 0.3 },
+  bumper: { label: 'Bumper', radius: 18, mass: 0 },
 };
 
 export const PALETTE = {
@@ -89,6 +123,16 @@ export const PALETTE = {
   wheelHub: '#f2c94c',
   rope: '#c9a86a',
   cup: '#4f9da6',
+  rocketBody: '#e5534b',
+  rocketFin: '#8a2f26',
+  rocketFlame: '#ff9f1c',
+  rocketSmoke: '#b8b0a4',
+  balloon: '#e86a92',
+  balloonEdge: '#b84a6e',
+  bumper: '#7c5cbf',
+  bumperEdge: '#5a3f94',
+  star: '#f2c94c',
+  starEdge: '#c9930a',
   panel: '#fff8e7',
   panelEdge: '#d9c9a3',
   text: '#3a2c1c',

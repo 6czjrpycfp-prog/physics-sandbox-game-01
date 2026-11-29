@@ -6,15 +6,17 @@
 // when it is stretched too far, which is what makes a structure collapse
 // instead of merely toppling.
 
-import { AIR_DAMPING, COLLISION_PASSES, CONSTRAINT_ITERATIONS, GRAVITY, GROUND_FRICTION, RESTITUTION, STEP } from './config.js';
+import { AIR_DAMPING, BALLOON_CEILING_Y, BUMPER_MAX_SPEED, COLLISION_PASSES, CONSTRAINT_ITERATIONS, GRAVITY, GROUND_FRICTION, RESTITUTION, STEP } from './config.js';
 
 let nextParticleId = 1;
 let nextConstraintId = 1;
 
-/** A point with mass. pinned points never move (invMass 0). */
-export function makeParticle(x, y, invMass, radius) {
+/** A point with mass. pinned points never move (invMass 0). `lift` is a
+ * per-particle upward acceleration (a balloon); `bounce` is a restitution
+ * over 1 for a pinball-style bumper pad; `pulse` flashes a bumper after a hit. */
+export function makeParticle(x, y, invMass, radius, lift = 0, bounce = 0) {
   return {
-    id: nextParticleId,
+    id: nextParticleId++,
     x,
     y,
     px: x,
@@ -23,6 +25,9 @@ export function makeParticle(x, y, invMass, radius) {
     r: radius,
     pinned: invMass === 0,
     partId: -1,
+    lift,
+    bounce,
+    pulse: 0,
   };
 }
 
@@ -30,7 +35,7 @@ export function makeParticle(x, y, invMass, radius) {
  * (current length / rest length) past which it snaps; 0 means it never snaps. */
 export function makeConstraint(a, b, rest, stiff, breakAt) {
   return {
-    id: nextConstraintId,
+    id: nextConstraintId++,
     a,
     b,
     rest,
@@ -83,7 +88,8 @@ function integrate(engine, dt) {
     p.px = p.x;
     p.py = p.y;
     p.x += vx;
-    p.y += vy + gravityStep;
+    // A balloon's lift is an upward acceleration that fights gravity.
+    p.y += vy + gravityStep + p.lift * dt * dt;
   }
 }
 
@@ -128,6 +134,13 @@ function solveConstraints(engine) {
 
 /** Push a particle out of the ground and walls, with friction and a small bounce. */
 function collideBounds(engine, p) {
+  // A balloon rises to a soft ceiling and hovers there, instead of
+  // drifting up behind the toolbar.
+  if (p.lift !== 0 && p.y < BALLOON_CEILING_Y) {
+    p.y = BALLOON_CEILING_Y;
+    const vy = p.y - p.py;
+    if (vy < 0) p.py = p.y;
+  }
   if (p.y + p.r > engine.groundY) {
     const vy = p.y - p.py;
     p.y = engine.groundY - p.r;
@@ -199,7 +212,12 @@ function collideSegment(engine, p, seg) {
   p.py = p.y - rvy * GROUND_FRICTION;
 }
 
-/** Push two round particles apart so they never overlap. */
+/** Push two round particles apart so they never overlap. A bumper pad
+ * returns the hit with a pinball kick: the other particle's velocity along
+ * the pad normal is reflected and amplified, then capped so the bounce
+ * stays lively but cannot blow the simulation apart. Only applied while
+ * the pair is approaching, so the kick fires once per contact, not on
+ * every collision pass. */
 function collidePair(a, b) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -212,12 +230,42 @@ function collidePair(a, b) {
   const overlap = min - dist;
   const w = a.invMass + b.invMass;
   if (w === 0) return;
+  // Capture the velocities before the push: the push moves the particles,
+  // so a velocity read after it is polluted by the correction — a fast
+  // ball pushed out of a deep overlap would read as already moving away,
+  // and the bumper kick below would never fire.
+  const vax = a.x - a.px;
+  const vay = a.y - a.py;
+  const vbx = b.x - b.px;
+  const vby = b.y - b.py;
   const wa = a.invMass / w;
   const wb = b.invMass / w;
   a.x -= nx * overlap * wa;
   a.y -= ny * overlap * wa;
   b.x += nx * overlap * wb;
   b.y += ny * overlap * wb;
+
+  const e = Math.max(a.bounce || 0, b.bounce || 0);
+  if (e > 0) {
+    // The bumper is the pad; the other particle is the one that takes the
+    // kick. The outward normal points from the bumper to the other.
+    const bumperIsA = (a.bounce || 0) >= (b.bounce || 0);
+    const other = bumperIsA ? b : a;
+    const sx = bumperIsA ? nx : -nx;
+    const sy = bumperIsA ? ny : -ny;
+    // The other particle's velocity from before the push.
+    const vx = bumperIsA ? vbx : vax;
+    const vy = bumperIsA ? vby : vay;
+    const vn = vx * sx + vy * sy;
+    if (vn < 0) {
+      const out = Math.min(-vn * e, BUMPER_MAX_SPEED * STEP);
+      other.px = other.x - (vx + (out - vn) * sx);
+      other.py = other.y - (vy + (out - vn) * sy);
+      // Flash the pad so the hit reads on screen.
+      const bumperP = bumperIsA ? a : b;
+      bumperP.pulse = 1;
+    }
+  }
 }
 
 /** Push a particle out of a live segment (a beam, a plank, a box edge), and
@@ -305,6 +353,10 @@ function collide(engine, liveSegments) {
 export function stepEngine(engine, dt, liveSegments) {
   engine.broken.length = 0;
   integrate(engine, dt);
+  // A bumper's flash fades over about a quarter of a second.
+  for (const p of engine.particles) {
+    if (p.pulse > 0) p.pulse = Math.max(0, p.pulse - dt * 4);
+  }
   breakOverstressed(engine);
   solveConstraints(engine);
   collide(engine, liveSegments);

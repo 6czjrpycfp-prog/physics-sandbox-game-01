@@ -10,8 +10,11 @@ import {
   SCREEN_RUN,
   SCREEN_TITLE,
   addBallPart,
+  addBalloonPart,
   addBeamPart,
   addBoxPart,
+  addBumperPart,
+  addRocketPart,
   addRopePart,
   addWheelPart,
   backToBuild,
@@ -25,7 +28,7 @@ import {
   undo,
 } from './world.js';
 
-const TOOLS = ['beam', 'plank', 'ball', 'box', 'wheel', 'rope', 'eraser'];
+const TOOLS = ['beam', 'plank', 'ball', 'box', 'wheel', 'rope', 'rocket', 'balloon', 'bumper', 'eraser'];
 
 /** Where a pointer is in the game's logical coordinates. */
 function toLogical(canvas, clientX, clientY) {
@@ -88,6 +91,21 @@ export function createInput(world, canvas, onModeChange) {
     if (tool === 'wheel') {
       pushUndo(world);
       addWheelPart(world, x, y);
+      return true;
+    }
+    if (tool === 'rocket') {
+      pushUndo(world);
+      addRocketPart(world, x, y);
+      return true;
+    }
+    if (tool === 'balloon') {
+      pushUndo(world);
+      addBalloonPart(world, x, y);
+      return true;
+    }
+    if (tool === 'bumper') {
+      pushUndo(world);
+      addBumperPart(world, x, y);
       return true;
     }
     return false;
@@ -328,8 +346,14 @@ export function createInput(world, canvas, onModeChange) {
       world.sound = !world.sound;
       const soundButton = document.getElementById('action-sound');
       if (soundButton !== null) soundButton.textContent = world.sound ? '🔊' : '🔇';
-    } else if (key >= '1' && key <= '7') {
+    } else if (key >= '1' && key <= '9') {
       const tool = TOOLS[Number(key) - 1];
+      if (tool !== undefined) {
+        world.selectedTool = tool;
+        refreshToolbar(world);
+      }
+    } else if (key === '0') {
+      const tool = TOOLS[9];
       if (tool !== undefined) {
         world.selectedTool = tool;
         refreshToolbar(world);
@@ -361,6 +385,6 @@ export function refreshToolbar(world) {
   }
   const status = document.getElementById('status-line');
   if (status !== null) {
-    status.textContent = `Tower ${world.blocksDown}/${TOWER_TOTAL} down · Cup ${world.ballsInCup} · Score ${world.score}`;
+    status.textContent = `Tower ${world.blocksDown}/${TOWER_TOTAL} down · Cup ${world.ballsInCup} · Star ${world.starHit ? '★' : '☆'} · Score ${world.score}`;
   }
 }

@@ -5,7 +5,7 @@
 // them, wood grain on beams, a hub and spokes on wheels.
 
 import { FIELD, FONT, PALETTE, PARTS, TOWER_TOTAL } from './config.js';
-import { CUP, HOOKS, PLATFORM, RAMP, SCREEN_BUILD, SCREEN_RESULT, SCREEN_RUN, SCREEN_TITLE, partCentre } from './world.js';
+import { CUP, HOOKS, PLATFORM, RAMP, SCREEN_BUILD, SCREEN_RESULT, SCREEN_RUN, SCREEN_TITLE, STAR, partCentre } from './world.js';
 
 export const SCREEN_OVER = SCREEN_RESULT;
 export const SCREEN_PLAY = SCREEN_RUN;
@@ -29,15 +29,16 @@ function drawBackground(ctx, world, time) {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
 
-  // The sun, with a soft glow.
-  const sunGlow = ctx.createRadialGradient(1120, 110, 10, 1120, 110, 120);
+  // The sun, with a soft glow. It sits low and to the right now, clear of
+  // the two-row toolbar.
+  const sunGlow = ctx.createRadialGradient(1150, 160, 10, 1150, 160, 120);
   sunGlow.addColorStop(0, 'rgba(255, 217, 77, 0.9)');
   sunGlow.addColorStop(1, 'rgba(255, 217, 77, 0)');
   ctx.fillStyle = sunGlow;
-  ctx.fillRect(1000, 0, 240, 230);
+  ctx.fillRect(1030, 40, 240, 240);
   ctx.fillStyle = PALETTE.sun;
   ctx.beginPath();
-  ctx.arc(1120, 110, 42, 0, Math.PI * 2);
+  ctx.arc(1150, 160, 42, 0, Math.PI * 2);
   ctx.fill();
 
   // Drifting clouds.
@@ -52,6 +53,52 @@ function drawBackground(ctx, world, time) {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  // Birds crossing the sky.
+  ctx.strokeStyle = 'rgba(58, 44, 28, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i += 1) {
+    const bx = ((i * 430 + time * (14 + i * 5)) % (FIELD.width + 160)) - 80;
+    const by = 150 + i * 34 + Math.sin(time * 1.4 + i * 2) * 6;
+    ctx.beginPath();
+    ctx.moveTo(bx - 9, by);
+    ctx.quadraticCurveTo(bx - 3, by - 7, bx, by);
+    ctx.quadraticCurveTo(bx + 3, by - 7, bx + 9, by);
+    ctx.stroke();
+  }
+
+  // A windmill on the right edge, turning slowly.
+  const wx = 1252;
+  const wy = FIELD.groundY;
+  ctx.fillStyle = '#b98d5e';
+  ctx.beginPath();
+  ctx.moveTo(wx - 14, wy);
+  ctx.lineTo(wx - 7, wy - 108);
+  ctx.lineTo(wx + 7, wy - 108);
+  ctx.lineTo(wx + 14, wy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#8a6a45';
+  ctx.fillRect(wx - 9, wy - 108, 18, 8);
+  const bladeAngle = time * 0.5;
+  ctx.strokeStyle = '#f4ead2';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i += 1) {
+    const a = bladeAngle + (i * Math.PI) / 2;
+    ctx.beginPath();
+    ctx.moveTo(wx, wy - 116);
+    ctx.lineTo(wx + Math.cos(a) * 30, wy - 116 + Math.sin(a) * 30);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#8a6a45';
+  ctx.beginPath();
+  ctx.arc(wx, wy - 116, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // The star target high in the sky, glowing and gently pulsing.
+  drawStarTarget(ctx, world, time);
 
   // Distant hills.
   ctx.fillStyle = '#9ec98f';
@@ -280,6 +327,194 @@ function drawWheel(ctx, part, time) {
   ctx.fill();
 }
 
+/** A five-pointed star path, centred at (x, y). */
+function starPath(ctx, x, y, rOuter, rInner) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const r = i % 2 === 0 ? rOuter : rInner;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const px = x + Math.cos(a) * r;
+    const py = y + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+/** The star target: a big golden star in the sky, pulsing gently; once
+ * hit it shines brighter, so the player can see the goal is done. */
+function drawStarTarget(ctx, world, time) {
+  const pulse = 1 + Math.sin(time * 2.2) * 0.05;
+  const r = STAR.r * pulse;
+  const glow = ctx.createRadialGradient(STAR.x, STAR.y, 4, STAR.x, STAR.y, r + 26);
+  glow.addColorStop(0, world.starHit ? 'rgba(242, 201, 76, 0.85)' : 'rgba(242, 201, 76, 0.5)');
+  glow.addColorStop(1, 'rgba(242, 201, 76, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(STAR.x - r - 30, STAR.y - r - 30, (r + 30) * 2, (r + 30) * 2);
+  starPath(ctx, STAR.x, STAR.y, r, r * 0.45);
+  ctx.fillStyle = world.starHit ? '#ffe066' : PALETTE.star;
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.starEdge;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.starEdge;
+  ctx.font = `bold 15px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('+50', STAR.x, STAR.y + r + 20);
+}
+
+/** A rocket: a red body with a nose cone and fins, standing on its base.
+ * While it burns, a flame licks from its tail. */
+function drawRocket(ctx, part, time) {
+  const base = part.particles[0];
+  const nose = part.particles[1];
+  const dx = nose.x - base.x;
+  const dy = nose.y - base.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  // Sideways, for the fins and the body width.
+  const sx = -uy;
+  const sy = ux;
+  const midX = (base.x + nose.x) / 2;
+  const midY = (base.y + nose.y) / 2;
+  drawShadow(ctx, midX, midY, PARTS.rocket.len, FIELD.groundY);
+  // Flame while it burns.
+  if (part.ignited && part.fuel > 0) {
+    const flicker = 0.7 + Math.random() * 0.6;
+    const flameLen = 26 * flicker;
+    ctx.fillStyle = PALETTE.rocketFlame;
+    ctx.beginPath();
+    ctx.moveTo(base.x - sx * 7, base.y - sy * 7);
+    ctx.lineTo(base.x - ux * flameLen, base.y - uy * flameLen);
+    ctx.lineTo(base.x + sx * 7, base.y + sy * 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath();
+    ctx.moveTo(base.x - sx * 4, base.y - sy * 4);
+    ctx.lineTo(base.x - ux * flameLen * 0.55, base.y - uy * flameLen * 0.55);
+    ctx.lineTo(base.x + sx * 4, base.y + sy * 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Fins at the base.
+  ctx.fillStyle = PALETTE.rocketFin;
+  ctx.beginPath();
+  ctx.moveTo(base.x - sx * 6, base.y - sy * 6);
+  ctx.lineTo(base.x - sx * 13, base.y - sy * 13 - ux * 2);
+  ctx.lineTo(base.x - ux * 14, base.y - uy * 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(base.x + sx * 6, base.y + sy * 6);
+  ctx.lineTo(base.x + sx * 13, base.y + sy * 13 - ux * 2);
+  ctx.lineTo(base.x + ux * 14, base.y + uy * 14);
+  ctx.closePath();
+  ctx.fill();
+  // The body: a red tube from base to nose.
+  ctx.strokeStyle = PALETTE.rocketFin;
+  ctx.lineWidth = 16;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(base.x, base.y);
+  ctx.lineTo(nose.x, nose.y);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE.rocketBody;
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.moveTo(base.x, base.y);
+  ctx.lineTo(nose.x, nose.y);
+  ctx.stroke();
+  // Nose cone.
+  ctx.fillStyle = PALETTE.rocketFin;
+  ctx.beginPath();
+  ctx.arc(nose.x, nose.y, 7, 0, Math.PI * 2);
+  ctx.fill();
+  // A porthole.
+  ctx.fillStyle = '#bfe3f0';
+  ctx.beginPath();
+  ctx.arc(midX, midY, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** A balloon: a round pink envelope, a knot, and the string down to the
+ * part it is lifting. It bobs gently. */
+function drawBalloon(ctx, part, time) {
+  const p = part.particles[0];
+  const bob = Math.sin(time * 2 + p.x * 0.01) * 2;
+  const cy = p.y + bob;
+  drawShadow(ctx, p.x, cy, p.r * 2, FIELD.groundY);
+  // The string to whatever it is tied to.
+  ctx.strokeStyle = 'rgba(90, 70, 60, 0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(p.x, cy + p.r - 2);
+  // Find the anchor it is tied to and draw the string to it.
+  let anchor = null;
+  for (const c of part.constraints) {
+    anchor = c.a === p ? c.b : c.a;
+    break;
+  }
+  if (anchor !== null) {
+    ctx.lineTo(anchor.x, anchor.y);
+  } else {
+    ctx.lineTo(p.x, cy + p.r + 26);
+  }
+  ctx.stroke();
+  // The envelope.
+  ctx.fillStyle = PALETTE.balloonEdge;
+  ctx.beginPath();
+  ctx.ellipse(p.x, cy, p.r + 1.5, p.r + 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.balloon;
+  ctx.beginPath();
+  ctx.ellipse(p.x, cy, p.r, p.r + 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.beginPath();
+  ctx.ellipse(p.x - p.r * 0.35, cy - p.r * 0.45, p.r * 0.22, p.r * 0.32, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  // The knot.
+  ctx.fillStyle = PALETTE.balloonEdge;
+  ctx.beginPath();
+  ctx.moveTo(p.x - 5, cy + p.r + 1);
+  ctx.lineTo(p.x + 5, cy + p.r + 1);
+  ctx.lineTo(p.x, cy + p.r + 8);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** A bumper: a purple pad with a ring. It flashes when a part hits it. */
+function drawBumper(ctx, part) {
+  const p = part.particles[0];
+  const flash = p.pulse || 0;
+  drawShadow(ctx, p.x, p.y, p.r * 2, FIELD.groundY);
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(124, 92, 191, ${flash * 0.5})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r + 14 * flash, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = PALETTE.bumperEdge;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.r + 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.bumper;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.r * 0.55, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 /** A rope: a sagging line through its links, with a weight on the end. */
 function drawRope(ctx, part) {
   const ps = part.particles;
@@ -331,11 +566,44 @@ function drawGhost(ctx, ghost) {
     const half = PARTS.box.size / 2;
     ctx.fillStyle = PALETTE.box;
     ctx.fillRect(ghost.x1 - half, ghost.y1 - half, PARTS.box.size, PARTS.box.size);
+  } else if (ghost.kind === 'rocket') {
+    ctx.strokeStyle = PALETTE.rocketBody;
+    ctx.lineWidth = 12;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ghost.x1, ghost.y1 + 22);
+    ctx.lineTo(ghost.x1, ghost.y1 - 22);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.rocketFin;
+    ctx.beginPath();
+    ctx.arc(ghost.x1, ghost.y1 - 22, 7, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (ghost.kind === 'balloon') {
+    ctx.fillStyle = PALETTE.balloon;
+    ctx.beginPath();
+    ctx.ellipse(ghost.x1, ghost.y1, 22, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(90, 70, 60, 0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(ghost.x1, ghost.y1 + 24);
+    ctx.lineTo(ghost.x1, ghost.y1 + 50);
+    ctx.stroke();
+  } else if (ghost.kind === 'bumper') {
+    ctx.fillStyle = PALETTE.bumper;
+    ctx.beginPath();
+    ctx.arc(ghost.x1, ghost.y1, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ghost.x1, ghost.y1, 10, 0, Math.PI * 2);
+    ctx.stroke();
   }
   ctx.restore();
 }
 
-/** Dust, break bursts and floating score text. */
+/** Dust, break bursts, flames, smoke, star bursts and floating score text. */
 function drawEffects(ctx, world) {
   for (const effect of world.effects) {
     if (effect.kind === 'break') {
@@ -354,6 +622,44 @@ function drawEffects(ctx, world) {
       ctx.font = `bold 26px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText(effect.text, effect.x, effect.y - (1 - effect.life) * 40);
+    } else if (effect.kind === 'flame') {
+      const alpha = Math.max(0, effect.life / 0.35);
+      ctx.fillStyle = `rgba(255, 159, 28, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y, 9 * alpha + 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 243, 196, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y, 5 * alpha + 1, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (effect.kind === 'smoke') {
+      const alpha = Math.max(0, effect.life / 0.8) * 0.5;
+      ctx.fillStyle = `rgba(184, 176, 164, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y - (0.8 - effect.life) * 30, 8 + (0.8 - effect.life) * 14, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (effect.kind === 'burst') {
+      const t = 1 - Math.max(0, effect.life / 0.8);
+      ctx.strokeStyle = `rgba(242, 201, 76, ${1 - t})`;
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i / 8) * Math.PI * 2;
+        const r0 = 28 + t * 30;
+        const r1 = 40 + t * 46;
+        ctx.beginPath();
+        ctx.moveTo(effect.x + Math.cos(angle) * r0, effect.y + Math.sin(angle) * r0);
+        ctx.lineTo(effect.x + Math.cos(angle) * r1, effect.y + Math.sin(angle) * r1);
+        ctx.stroke();
+      }
+      starPath(ctx, effect.x, effect.y, 30 + t * 10, 13 + t * 4);
+      ctx.fillStyle = `rgba(255, 224, 102, ${1 - t})`;
+      ctx.fill();
+    } else if (effect.kind === 'launch') {
+      const alpha = Math.max(0, effect.life / 0.5);
+      ctx.fillStyle = `rgba(255, 159, 28, ${alpha * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y + 8, 22 * alpha + 6, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }
@@ -384,35 +690,41 @@ function drawTitle(ctx, world) {
   ctx.font = `20px ${FONT}`;
   ctx.fillText('Pick a part from the toolbar, click and drag to place it.', 640, 335);
   ctx.fillText('Press ▶ Run and watch gravity take over.', 640, 365);
-  ctx.fillText('Knock the tower off its platform, land balls in the cup.', 640, 395);
+  ctx.fillText('Three challenges: knock the tower down (10 each),', 640, 395);
+  ctx.fillText('land balls in the cup (+25), touch the star (+50).', 640, 420);
+  ctx.fillText('Rockets fly, balloons lift, bumpers kick — chain them.', 640, 445);
   ctx.fillStyle = PALETTE.accent;
   ctx.font = `bold 26px ${FONT}`;
-  ctx.fillText('Click anywhere to build', 640, 470);
+  ctx.fillText('Click anywhere to build', 640, 495);
   if (world.best > 0) {
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `20px ${FONT}`;
-    ctx.fillText(`Best score: ${world.best}`, 640, 505);
+    ctx.fillText(`Best score: ${world.best}`, 640, 522);
   }
 }
 
-/** The result screen: what happened, the score, and what to do next. */
+/** The result screen: what happened, the three challenges, the score. */
 function drawResult(ctx, world) {
   const result = world.result;
-  drawPanel(ctx, 330, 170, 620, 340);
+  drawPanel(ctx, 330, 150, 620, 380);
   ctx.fillStyle = result.blocksDown >= TOWER_TOTAL ? PALETTE.good : PALETTE.accent;
   ctx.font = `bold 52px ${FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText(result.verdict, 640, 245);
+  ctx.fillText(result.verdict, 640, 225);
   ctx.fillStyle = PALETTE.text;
   ctx.font = `26px ${FONT}`;
-  ctx.fillText(`Tower blocks down: ${result.blocksDown} / ${TOWER_TOTAL}`, 640, 305);
-  ctx.fillText(`Balls in the cup: ${result.ballsInCup}`, 640, 345);
+  const towerMark = result.blocksDown >= TOWER_TOTAL ? '✓' : '·';
+  const cupMark = result.ballsInCup > 0 ? '✓' : '·';
+  const starMark = result.starHit ? '✓' : '·';
+  ctx.fillText(`${towerMark} Tower blocks down: ${result.blocksDown} / ${TOWER_TOTAL}`, 640, 285);
+  ctx.fillText(`${cupMark} Balls in the cup: ${result.ballsInCup}`, 640, 325);
+  ctx.fillText(`${starMark} Star touched: ${result.starHit ? 'yes (+50)' : 'no'}`, 640, 365);
   ctx.fillStyle = PALETTE.gold;
   ctx.font = `bold 40px ${FONT}`;
-  ctx.fillText(`Score ${result.score}`, 640, 405);
+  ctx.fillText(`Score ${result.score}`, 640, 425);
   ctx.fillStyle = PALETTE.muted;
   ctx.font = `20px ${FONT}`;
-  ctx.fillText(`Best ${world.best} · Click to build again, or press ▶ Run to retry`, 640, 455);
+  ctx.fillText(`Best ${world.best} · Click to build again, or press ▶ Run to retry`, 640, 475);
 }
 
 /** A hint line at the bottom while building, and a settling note while running. */
@@ -423,10 +735,16 @@ function drawHint(ctx, world) {
     ctx.fillStyle = 'rgba(58, 44, 28, 0.75)';
     const tool = world.selectedTool;
     const hint = tool === 'eraser'
-      ? 'Click a part to remove it · keys 1–7 pick a tool · R runs'
+      ? 'Click a part to remove it · keys 1–9, 0 pick a tool · R runs'
       : tool === 'rope'
         ? 'Drag from a hook or a part to hang a rope · R runs'
-        : 'Drag to place and aim · snap ends onto other parts · R runs';
+        : tool === 'rocket'
+          ? 'Click to place a rocket — it lights on a fuse or on impact · R runs'
+          : tool === 'balloon'
+            ? 'Click near a part to tie a balloon to it — it lifts what it holds · R runs'
+            : tool === 'bumper'
+              ? 'Click to place a bumper — it kicks anything that hits it · R runs'
+              : 'Drag to place and aim · snap ends onto other parts · R runs';
     ctx.fillText(hint, 640, 706);
   } else if (world.screen === SCREEN_RUN) {
     ctx.fillStyle = 'rgba(58, 44, 28, 0.75)';
@@ -450,6 +768,9 @@ export function drawWorld(ctx, world, ghost, time) {
     else if (part.kind === 'box') drawBox(ctx, part);
     else if (part.kind === 'wheel') drawWheel(ctx, part, time);
     else if (part.kind === 'rope') drawRope(ctx, part);
+    else if (part.kind === 'rocket') drawRocket(ctx, part, time);
+    else if (part.kind === 'balloon') drawBalloon(ctx, part, time);
+    else if (part.kind === 'bumper') drawBumper(ctx, part);
   }
   drawEffects(ctx, world);
   drawGhost(ctx, ghost);

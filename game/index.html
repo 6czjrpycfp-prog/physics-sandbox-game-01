@@ -10,7 +10,7 @@
   #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #toolbar {
     position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-    display: flex; align-items: center; gap: 6px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
     padding: 6px 10px; box-sizing: border-box;
     background: rgba(255, 248, 231, 0.96);
     border-bottom: 2px solid #d9c9a3;
@@ -39,16 +39,19 @@
   <button id="tool-box" title="Box (4)">▣ Box</button>
   <button id="tool-wheel" title="Wheel (5)">◉ Wheel</button>
   <button id="tool-rope" title="Rope (6)">〰 Rope</button>
-  <button id="tool-eraser" title="Eraser (7)">⌫ Erase</button>
+  <button id="tool-rocket" title="Rocket (7)">🚀 Rocket</button>
+  <button id="tool-balloon" title="Balloon (8)">🎈 Balloon</button>
+  <button id="tool-bumper" title="Bumper (9)">◎ Bumper</button>
+  <button id="tool-eraser" title="Eraser (0)">⌫ Erase</button>
   <span class="sep"></span>
   <button id="action-run" title="Run the simulation (R)">▶ Run</button>
   <button id="action-undo" title="Undo (U)">↩ Undo</button>
   <button id="action-clear" title="Clear your parts (C)">✕ Clear</button>
   <button id="action-demo" title="Load a demo build (D)">★ Demo</button>
   <button id="action-sound" title="Sound (M)">🔊</button>
-  <span id="status-line">Tower 0/9 down · Cup 0 · Score 0</span>
+  <span id="status-line">Tower 0/9 down · Cup 0 · Star ☆ · Score 0</span>
 </div>
-<canvas id="game" width="1280" height="720" aria-label="Topple Lab: build with beams, balls, boxes and wheels, then run the physics and knock the tower down"></canvas>
+<canvas id="game" width="1280" height="720" aria-label="Topple Lab: build with beams, balls, boxes, wheels, rockets, balloons and bumpers, then run the physics and knock the tower down"></canvas>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>

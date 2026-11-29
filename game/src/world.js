@@ -4,14 +4,23 @@
 // lives in render.js.
 
 import {
+  BALLOON_LIFT,
+  BUMPER_BOUNCE,
   FIELD,
   MAX_PARTS,
   PARTS,
   POINTS_BLOCK,
   POINTS_CUP,
+  POINTS_STAR,
+  ROCKET_FUEL,
+  ROCKET_FUSE,
+  ROCKET_IMPACT_DIST,
+  ROCKET_IMPACT_SPEED,
+  ROCKET_RISE_SPEED,
   RUN_LIMIT_SECONDS,
   SETTLE_SECONDS,
   SNAP_RADIUS,
+  STEP,
   STILL_SPEED,
   TOWER_ROWS,
   TOWER_TOTAL,
@@ -44,12 +53,16 @@ export const PLATFORM = { x1: 940, y1: 540, x2: 1220, y2: 540 };
 /** The cup: a U on the ground that catches balls. */
 export const CUP = { x1: 1060, x2: 1140, topY: 600 };
 
-/** Fixed points along the top a rope can hang from. */
+/** The star target high in the sky: touch it with any player part for +50. */
+export const STAR = { x: 640, y: 230, r: 26 };
+
+/** Fixed points along the top a rope can hang from. They sit below the
+ * toolbar (which is two rows tall), so a rope never starts under a button. */
 export const HOOKS = [
-  { x: 200, y: 92 },
-  { x: 500, y: 92 },
-  { x: 800, y: 92 },
-  { x: 1100, y: 92 },
+  { x: 200, y: 140 },
+  { x: 500, y: 140 },
+  { x: 800, y: 140 },
+  { x: 1100, y: 140 },
 ];
 
 let nextPartId = 1;
@@ -60,7 +73,7 @@ function makeClouds(random) {
   for (let i = 0; i < 5; i += 1) {
     clouds.push({
       x: random() * 1280,
-      y: 60 + random() * 140,
+      y: 130 + random() * 100,
       speed: 6 + random() * 10,
     });
   }
@@ -82,9 +95,11 @@ export function resetWorld(world, seed) {
   world.score = 0;
   world.blocksDown = 0;
   world.ballsInCup = 0;
+  world.starHit = false;
   world.result = null;
   world.settled = false;
   world.shake = 0;
+  world.events.length = 0;
   addSegment(world.engine, makeSegment(RAMP.x1, RAMP.y1, RAMP.x2, RAMP.y2));
   addSegment(world.engine, makeSegment(PLATFORM.x1, PLATFORM.y1, PLATFORM.x2, PLATFORM.y2));
   addSegment(world.engine, makeSegment(CUP.x1, CUP.topY, CUP.x1, FIELD.groundY));
@@ -106,12 +121,14 @@ export function createWorld(seed) {
     score: 0,
     blocksDown: 0,
     ballsInCup: 0,
+    starHit: false,
     best: 0,
     result: null,
     buildSnapshot: null,
     undoStack: [],
     ghost: null,
     effects: [],
+    events: [],
     shake: 0,
     sound: true,
     selectedTool: 'beam',
@@ -170,7 +187,7 @@ export function addBoxPart(world, cx, cy, target) {
     const rest = Math.hypot(corners[j].x - corners[i].x, corners[j].y - corners[i].y);
     constraints.push(addConstraint(world.engine, makeConstraint(corners[i], corners[j], rest, 1, PARTS.box.breakAt)));
   }
-  const part = { id: nextPartId, kind: 'box', target: !!target, particles: corners, constraints, cx, cy };
+  const part = { id: nextPartId++, kind: 'box', target: !!target, particles: corners, constraints, cx, cy };
   for (const p of corners) p.partId = part.id;
   world.parts.push(part);
   return part;
@@ -184,7 +201,7 @@ export function addBeamPart(world, x1, y1, x2, y2, kind) {
   const b = snapParticle(world, x2, y2, mass, 7);
   const rest = Math.hypot(x2 - x1, y2 - y1);
   const constraint = addConstraint(world.engine, makeConstraint(a, b, rest, 1, def.breakAt));
-  const part = { id: nextPartId, kind, target: false, particles: [a, b], constraints: [constraint] };
+  const part = { id: nextPartId++, kind, target: false, particles: [a, b], constraints: [constraint] };
   for (const p of [a, b]) if (p.partId === -1) p.partId = part.id;
   world.parts.push(part);
   return part;
@@ -212,7 +229,7 @@ export function snapParticle(world, x, y, invMass, radius) {
 export function addBallPart(world, x, y) {
   const p = makeParticle(x, y, 1 / PARTS.ball.mass, PARTS.ball.radius);
   addParticle(world.engine, p);
-  const part = { id: nextPartId, kind: 'ball', target: false, particles: [p], constraints: [] };
+  const part = { id: nextPartId++, kind: 'ball', target: false, particles: [p], constraints: [] };
   p.partId = part.id;
   world.parts.push(part);
   return part;
@@ -242,7 +259,92 @@ export function addWheelPart(world, x, y) {
   if (anchor !== null) {
     constraints.push(addConstraint(world.engine, makeConstraint(p, anchor, 0, 1, 0)));
   }
-  const part = { id: nextPartId, kind: 'wheel', target: false, particles: [p], constraints };
+  const part = { id: nextPartId++, kind: 'wheel', target: false, particles: [p], constraints };
+  p.partId = part.id;
+  world.parts.push(part);
+  return part;
+}
+
+/**
+ * A rocket: a vertical two-particle body, nose up. Its base snaps onto a
+ * nearby part, so it can bolt onto a cart or a beam; on its own it stands
+ * on the ground. After Run it lights on a short fuse, or early when a fast
+ * part strikes it, and climbs along its own axis while its fuel burns.
+ */
+export function addRocketPart(world, x, y) {
+  const def = PARTS.rocket;
+  const mass = 1 / def.mass;
+  const half = def.len / 2;
+  const base = snapParticle(world, x, y + half, mass, 7);
+  const nose = makeParticle(x, y - half, mass, 7);
+  addParticle(world.engine, nose);
+  const rest = Math.hypot(nose.x - base.x, nose.y - base.y);
+  const constraints = [addConstraint(world.engine, makeConstraint(base, nose, rest, 1, 1.6))];
+  const part = {
+    id: nextPartId++,
+    kind: 'rocket',
+    target: false,
+    particles: [base, nose],
+    constraints,
+    ignited: false,
+    fuel: ROCKET_FUEL,
+    fuse: ROCKET_FUSE,
+  };
+  if (base.partId === -1) base.partId = part.id;
+  nose.partId = part.id;
+  world.parts.push(part);
+  return part;
+}
+
+/**
+ * A balloon: one light particle that pulls upward. It ties a string onto
+ * the nearest player part it is placed near, so it can lift a beam or a
+ * cart; on its own it rises to the ceiling and hovers there. It never ties
+ * to the tower, so it cannot lift a target block.
+ */
+export function addBalloonPart(world, x, y) {
+  const def = PARTS.balloon;
+  const p = makeParticle(x, y, 1 / def.mass, def.radius, BALLOON_LIFT, 0);
+  addParticle(world.engine, p);
+  const constraints = [];
+  const anchor = nearestPlayerParticle(world, x, y, [p]);
+  if (anchor !== null) {
+    const rest = Math.hypot(anchor.x - x, anchor.y - y);
+    constraints.push(addConstraint(world.engine, makeConstraint(p, anchor, rest, 1, 0)));
+  }
+  const part = { id: nextPartId++, kind: 'balloon', target: false, particles: [p], constraints };
+  p.partId = part.id;
+  world.parts.push(part);
+  return part;
+}
+
+/** The nearest particle of a player (non-target) part to a point. */
+function nearestPlayerParticle(world, x, y, skip) {
+  let best = null;
+  let bestDist = SNAP_RADIUS;
+  for (const part of world.parts) {
+    if (part.target) continue;
+    for (const p of part.particles) {
+      if (p.pinned || skip.includes(p)) continue;
+      const dist = Math.hypot(p.x - x, p.y - y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = p;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * A bumper: one pinned pad that returns any hit with a pinball kick. It
+ * never moves, so it is a fixed target a player can bounce parts off.
+ */
+export function addBumperPart(world, x, y) {
+  const def = PARTS.bumper;
+  const p = makeParticle(x, y, 0, def.radius, 0, BUMPER_BOUNCE);
+  addParticle(world.engine, p);
+  const part = { id: nextPartId++, kind: 'bumper', target: false, particles: [p], constraints: [] };
   p.partId = part.id;
   world.parts.push(part);
   return part;
@@ -290,7 +392,7 @@ export function addRopePart(world, ax, ay, bx, by) {
   if (endAnchor !== null) {
     constraints.push(addConstraint(world.engine, makeConstraint(weight, endAnchor, 0, 1, 0)));
   }
-  const part = { id: nextPartId, kind: 'rope', target: false, particles, constraints };
+  const part = { id: nextPartId++, kind: 'rope', target: false, particles, constraints };
   for (const p of particles) if (p.partId === -1) p.partId = part.id;
   world.parts.push(part);
   return part;
@@ -375,8 +477,9 @@ export function playerPartCount(world) {
   return world.parts.filter((part) => !part.target).length;
 }
 
-/** A demo build: a cart on the ramp, a beam bridge and a ball, so the title
- * screen already shows something moving. */
+/** A demo build: a cart on the ramp, a beam bridge and a ball, a balloon
+ * lifting the bridge, a rocket under the star and a bumper in the cart's
+ * path, so the title screen already shows something moving. */
 export function loadDemo(world) {
   clearPlayerParts(world);
   // A cart: a plank with a wheel on each end, parked on the ramp. The ramp
@@ -388,11 +491,17 @@ export function loadDemo(world) {
   void plank;
   addWheelPart(world, 106, 466);
   addWheelPart(world, 204, 529);
-  // A beam bridge across the middle, and a ball waiting above it.
-  addBeamPart(world, 520, 633, 648, 633, 'beam');
-  addBallPart(world, 584, 606);
+  // A beam bridge across the middle, a ball waiting above it, and a balloon
+  // tied to the bridge's end, lifting it.
+  addBeamPart(world, 520, 633, 600, 633, 'beam');
+  addBallPart(world, 560, 606);
+  addBalloonPart(world, 520, 610);
+  // A rocket standing on the ground under the star, ready to launch.
+  addRocketPart(world, 640, 611);
+  // A bumper at the foot of the ramp, in the cart's path.
+  addBumperPart(world, 420, 622);
   // A rope hanging from a hook with a weight on its end.
-  addRopePart(world, 800, 92, 800, 220);
+  addRopePart(world, 800, 140, 800, 268);
 }
 
 /** Remove every player part, leaving the tower and the static world. */
@@ -402,7 +511,8 @@ export function clearPlayerParts(world) {
   }
 }
 
-/** The live edges of beams, planks and boxes, so other parts can rest on them. */
+/** The live edges of beams, planks, boxes and rockets, so other parts can
+ * rest on them. */
 export function liveSegments(world) {
   const segments = [];
   for (const part of world.parts) {
@@ -414,12 +524,15 @@ export function liveSegments(world) {
       for (const [i, j] of edges) {
         segments.push({ a: c[i], b: c[j], halfWidth: 2 });
       }
+    } else if (part.kind === 'rocket') {
+      segments.push({ a: part.particles[0], b: part.particles[1], halfWidth: 7 });
     }
   }
   return segments;
 }
 
-/** Count the tower blocks knocked off the platform and the balls in the cup. */
+/** Count the tower blocks knocked off the platform, the balls in the cup,
+ * and whether a player part touched the star. */
 export function scoreWorld(world) {
   let blocksDown = 0;
   for (const part of world.parts) {
@@ -436,13 +549,33 @@ export function scoreWorld(world) {
     const inside = p.x > CUP.x1 + 6 && p.x < CUP.x2 - 6 && p.y > CUP.topY + 6 && p.y < FIELD.groundY - 4;
     if (inside && particleSpeed(p) < 60) ballsInCup += 1;
   }
+  let starHit = world.starHit;
+  if (!starHit) {
+    for (const part of world.parts) {
+      if (part.target) continue;
+      for (const p of part.particles) {
+        if (Math.hypot(p.x - STAR.x, p.y - STAR.y) < STAR.r + 10) {
+          starHit = true;
+          break;
+        }
+      }
+      if (starHit) break;
+    }
+    if (starHit) {
+      world.effects.push({ kind: 'burst', x: STAR.x, y: STAR.y, life: 0.8 });
+      world.effects.push({ kind: 'score', x: STAR.x, y: STAR.y - 24, text: `+${POINTS_STAR}`, life: 1 });
+      world.events.push('star');
+      world.shake = Math.max(world.shake, 10);
+    }
+  }
   const gainedBlocks = blocksDown - world.blocksDown;
   if (gainedBlocks > 0) {
     world.effects.push({ kind: 'score', x: 1080, y: 500, text: `+${gainedBlocks * POINTS_BLOCK}`, life: 1 });
   }
   world.blocksDown = blocksDown;
   world.ballsInCup = ballsInCup;
-  world.score = blocksDown * POINTS_BLOCK + ballsInCup * POINTS_CUP;
+  world.starHit = starHit;
+  world.score = blocksDown * POINTS_BLOCK + ballsInCup * POINTS_CUP + (starHit ? POINTS_STAR : 0);
 }
 
 /** Start a run: remember the build, then let gravity take over. */
@@ -464,12 +597,99 @@ export function backToBuild(world) {
   world.screen = SCREEN_BUILD;
   world.result = null;
   world.effects.length = 0;
+  world.events.length = 0;
+}
+
+/** Light a rocket: a launch burst, a sound event, and a shake. */
+function igniteRocket(world, part) {
+  part.ignited = true;
+  const [base] = part.particles;
+  world.effects.push({ kind: 'launch', x: base.x, y: base.y, life: 0.5 });
+  world.events.push('launch');
+  world.shake = Math.max(world.shake, 6);
+}
+
+/** Push a rocket along its own axis at its climb speed. The axis is the
+ * line from its base to its nose, so a tipped rocket flies sideways. */
+function thrustRocket(part) {
+  const [base, nose] = part.particles;
+  let ax = nose.x - base.x;
+  let ay = nose.y - base.y;
+  const len = Math.hypot(ax, ay);
+  if (len < 0.0001) return;
+  ax /= len;
+  ay /= len;
+  const rise = ROCKET_RISE_SPEED * STEP;
+  for (const p of part.particles) {
+    const vx = p.x - p.px;
+    const vy = p.y - p.py;
+    const va = vx * ax + vy * ay;
+    const delta = rise - va;
+    p.px -= delta * ax;
+    p.py -= delta * ay;
+  }
+}
+
+/** Rockets, before the engine step: light the fuse, watch for a fast part
+ * striking one (a rolling ball can trigger a launch), and thrust the ones
+ * that are lit while their fuel burns. */
+function stepRockets(world, dt) {
+  for (const part of world.parts) {
+    if (part.kind !== 'rocket') continue;
+    if (!part.ignited) {
+      part.fuse -= dt;
+      if (part.fuse <= 0) {
+        igniteRocket(world, part);
+      } else {
+        const [base, nose] = part.particles;
+        for (const p of world.engine.particles) {
+          if (p.partId === part.id) continue;
+          const nearBase = Math.hypot(p.x - base.x, p.y - base.y) < ROCKET_IMPACT_DIST;
+          const nearNose = Math.hypot(p.x - nose.x, p.y - nose.y) < ROCKET_IMPACT_DIST;
+          if ((nearBase || nearNose) && particleSpeed(p) > ROCKET_IMPACT_SPEED) {
+            igniteRocket(world, part);
+            break;
+          }
+        }
+      }
+    }
+    if (part.ignited && part.fuel > 0) {
+      part.fuel -= dt;
+      thrustRocket(part);
+      // Flame and smoke while it climbs.
+      const [base] = part.particles;
+      if (world.random() < 0.6) {
+        world.effects.push({ kind: 'flame', x: base.x, y: base.y + 10, life: 0.35 });
+      }
+      if (world.random() < 0.4) {
+        world.effects.push({ kind: 'smoke', x: base.x, y: base.y + 14, life: 0.8 });
+      }
+    }
+  }
+}
+
+/** Balloons, before the engine step: a balloon lifts what it is tied to.
+ * The string alone cannot carry a beam — the balloon is too light — so the
+ * anchor particle gets the same upward acceleration as the balloon, and
+ * the two rise together. */
+function stepBalloons(world, dt) {
+  for (const part of world.parts) {
+    if (part.kind !== 'balloon') continue;
+    const balloon = part.particles[0];
+    for (const c of part.constraints) {
+      const anchor = c.a === balloon ? c.b : c.a;
+      if (anchor.pinned) continue;
+      anchor.py += -BALLOON_LIFT * dt * dt;
+    }
+  }
 }
 
 /** Step the world one fixed step. Returns true while the run should keep going. */
 export function stepWorld(world, dt) {
   if (world.mode !== SCREEN_RUN) return false;
   world.runTime += dt;
+  stepRockets(world, dt);
+  stepBalloons(world, dt);
   const broken = stepEngine(world.engine, dt, liveSegments(world));
   for (const point of broken) {
     world.effects.push({ kind: 'break', x: point.x, y: point.y, life: 0.6 });
@@ -498,18 +718,26 @@ function finishRun(world) {
   world.mode = SCREEN_RESULT;
   world.screen = SCREEN_RESULT;
   const allDown = world.blocksDown >= TOWER_TOTAL;
-  const verdict = allDown
-    ? 'TOWER DOWN!'
-    : world.blocksDown >= 6
-      ? 'A fine wreck!'
-      : world.ballsInCup > 0
-        ? 'Cup found!'
-        : world.blocksDown > 0
-          ? 'It wobbles…'
-          : 'Still standing. Build bigger!';
+  const star = world.starHit;
+  const verdict = allDown && star
+    ? 'TOWER DOWN + STAR!'
+    : allDown
+      ? 'TOWER DOWN!'
+      : star && world.blocksDown >= 6
+        ? 'Star struck!'
+        : world.blocksDown >= 6
+          ? 'A fine wreck!'
+          : star
+            ? 'Star struck!'
+            : world.ballsInCup > 0
+              ? 'Cup found!'
+              : world.blocksDown > 0
+                ? 'It wobbles…'
+                : 'Still standing. Build bigger!';
   world.result = {
     blocksDown: world.blocksDown,
     ballsInCup: world.ballsInCup,
+    starHit: world.starHit,
     score: world.score,
     verdict,
   };
@@ -521,7 +749,7 @@ export function serializeWorld(world) {
   const particleIds = new Map();
   const particles = world.engine.particles.map((p, index) => {
     particleIds.set(p, index);
-    return { x: p.x, y: p.y, px: p.px, py: p.py, invMass: p.invMass, r: p.r, partId: p.partId };
+    return { x: p.x, y: p.y, px: p.px, py: p.py, invMass: p.invMass, r: p.r, partId: p.partId, lift: p.lift || 0, bounce: p.bounce || 0 };
   });
   const constraints = world.engine.constraints.map((c) => ({
     a: particleIds.get(c.a),
@@ -546,7 +774,7 @@ export function deserializeWorld(world, snapshot) {
   world.engine.constraints.length = 0;
   world.parts.length = 0;
   const particles = snapshot.particles.map((data) => {
-    const p = makeParticle(data.x, data.y, data.invMass, data.r);
+    const p = makeParticle(data.x, data.y, data.invMass, data.r, data.lift || 0, data.bounce || 0);
     p.px = data.px;
     p.py = data.py;
     p.partId = data.partId;
@@ -561,16 +789,23 @@ export function deserializeWorld(world, snapshot) {
   for (const c of constraints) addConstraint(world.engine, c);
   for (const data of snapshot.parts) {
     const part = {
-      id: nextPartId,
+      id: nextPartId++,
       kind: data.kind,
       target: data.target,
       particles: data.particles.map((index) => particles[index]),
       constraints: data.constraints.map((index) => constraints[index]),
     };
+    // A restored rocket is back to its pre-run state: unlit, fuelled.
+    if (part.kind === 'rocket') {
+      part.ignited = false;
+      part.fuel = ROCKET_FUEL;
+      part.fuse = ROCKET_FUSE;
+    }
     world.parts.push(part);
   }
   world.blocksDown = 0;
   world.ballsInCup = 0;
+  world.starHit = false;
   world.score = 0;
 }
 
